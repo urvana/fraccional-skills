@@ -1,15 +1,15 @@
 ---
 name: fraccional
-description: Operate your Fraccional (fraccional.cl) real-estate investment account from the terminal — log in with an email code, view your portfolio, movements, valuations, rent payrolls and the secondary market, and run read queries against the Fraccional API with curl. Use when the user mentions Fraccional, fraccional.cl, or their investments / fractions / portfolio / "mis inversiones" / "mi portafolio" there.
+description: Operate your Fraccional (fraccional.cl) real-estate investment account from the terminal — log in with the one-time code from fraccional.cl/app/cli, view your portfolio, movements, valuations, rent payrolls and the secondary market, and run read queries against the Fraccional API with curl. Use when the user mentions Fraccional, fraccional.cl, or their investments / fractions / portfolio / "mis inversiones" / "mi portafolio" there.
 metadata:
   author: urvana
-  version: "0.1.2"
+  version: "0.2.0"
 ---
 
 # Fraccional desde la terminal
 
 Opera tu cuenta de **[Fraccional](https://www.fraccional.cl)** (inversión inmobiliaria
-fraccionada) con `curl`. Login por código al email, sesión persistente con auto-refresh, y
+fraccionada) con `curl`. Login con el código de `/app/cli`, sesión persistente con auto-refresh, y
 consultas REST a la API (Supabase PostgREST). Todo lo tuyo, protegido por RLS por usuario.
 
 > Esto opera **tu propia cuenta**. La sesión guardada da acceso total a ella. Cierra sesión
@@ -18,7 +18,7 @@ consultas REST a la API (Supabase PostgREST). Todo lo tuyo, protegido por RLS po
 ## Requisitos
 
 - `curl` y `jq` instalados (`brew install jq` en macOS).
-- Una cuenta en https://www.fraccional.cl (cualquier método: email o Google/Facebook/LinkedIn).
+- Una cuenta en https://www.fraccional.cl (cualquier método de login web: email o Google/Facebook/LinkedIn).
 
 ## Constantes (públicas)
 
@@ -36,7 +36,7 @@ SESSION="$HOME/.fraccional/session.json"
 - **NUNCA** imprimas `access_token` ni `refresh_token` en pantalla (van al transcript). Los bloques
   los canalizan directo a `$SESSION` con `jq`.
 - **NUNCA** uses `curl -v` ni `-i` en llamadas autenticadas (imprimen el header `Authorization`).
-- **NUNCA** imprimas la respuesta cruda de `/auth/v1/otp`, `/auth/v1/verify` o `/auth/v1/token`
+- **NUNCA** imprimas la respuesta cruda de `/auth/v1/verify` o `/auth/v1/token`
   (traen tokens). Solo extrae con `jq` lo no sensible (estado, email).
 - El archivo `$SESSION` se crea con `chmod 600`.
 - Las **mutaciones** (escribir/cancelar/comprar) se confirman con el usuario **antes** de ejecutar.
@@ -45,14 +45,10 @@ SESSION="$HOME/.fraccional/session.json"
 
 ## Iniciar sesión
 
-Dos formas; **ambas terminan en el _Paso final_** (verificar). En las dos, el usuario obtiene un
-**código de 6 dígitos** que pega aquí — nunca su contraseña.
-
-- **A. Navegador (recomendado):** abre una página, inicia sesión como siempre (email o
-  Google/Facebook/LinkedIn) y copia el código. Nada de su email/clave pasa por el agente.
-- **B. Código al email (curl puro):** pide el código de 6 dígitos al email de la cuenta.
-
-### Opción A — navegador (`/app/cli`)
+El login es **solo con el código de `/app/cli`**. El usuario obtiene un **código de 6 dígitos**
+en el navegador y lo pega aquí — nunca su contraseña. Nada de su email/clave pasa por el agente.
+Fraccional **no envía códigos por email** para este flujo: no existe la opción de pedir el código
+por `curl`.
 
 1. Abre la página de conexión:
 
@@ -61,35 +57,14 @@ Dos formas; **ambas terminan en el _Paso final_** (verificar). En las dos, el us
      || echo "Abre https://www.fraccional.cl/app/cli en tu navegador"
    ```
 
-2. Dile al usuario: inicia sesión (o ya lo estás) y pulsa **Generar código para la CLI**. La
-   página muestra un **código de 6 dígitos** y tu email.
+2. Dile al usuario: inicia sesión (o ya lo estás, con email o Google/Facebook/LinkedIn) y pulsa
+   **Generar código para la CLI**. La página muestra un **código de 6 dígitos** y tu email.
 3. Pregúntale ese **código** y su **email**, y ve al **Paso final**. Crea una sesión
    **independiente** (no cierra la sesión web).
 
-### Opción B — código al email
-
-Funciona para **todos** los usuarios (incluidos los de Google/Facebook/LinkedIn): el código
-llega al email de la cuenta. Pregunta el email al usuario y envíalo (`create_user:false` evita
-crear cuentas nuevas):
-
-```bash
-SUPABASE_URL="https://api.fraccional.app"
-KEY="sb_publishable_zsc5qocAVfPLJnD9IOHrpw_mtUlCg-7"
-EMAIL="tucorreo@ejemplo.com"   # <-- pídeselo al usuario
-
-curl -sS -X POST "$SUPABASE_URL/auth/v1/otp" \
-  -H "apikey: $KEY" -H "content-type: application/json" \
-  -d "{\"email\":\"$EMAIL\",\"create_user\":false}" \
-  | jq -r 'if .msg then "ERROR: " + .msg + (if .error_code then " (" + .error_code + ")" else "" end)
-           elif .error_description then "ERROR: " + .error_description
-           else "✓ Código enviado a '"$EMAIL"'. Revisa tu correo." end'
-```
-
-El correo trae un **código de 6 dígitos** (y un enlace de respaldo). Ve al **Paso final**.
-
 ### Paso final — verificar y guardar la sesión
 
-Pide al usuario el **código de 6 dígitos** (de la página `/app/cli` o del correo) y su **email**.
+Pide al usuario el **código de 6 dígitos** (de la página `/app/cli`) y su **email**.
 Este bloque también acepta el enlace mágico completo: prueba las variantes de `type` hasta que una
 funcione.
 
@@ -98,7 +73,7 @@ SUPABASE_URL="https://api.fraccional.app"
 KEY="sb_publishable_zsc5qocAVfPLJnD9IOHrpw_mtUlCg-7"
 SESSION="$HOME/.fraccional/session.json"
 EMAIL="tucorreo@ejemplo.com"
-INPUT="123456"   # <-- código de 6 dígitos, O el enlace completo (correo / página /cli)
+INPUT="123456"   # <-- código de 6 dígitos de /app/cli, O el enlace completo de esa página
 
 mkdir -p "$(dirname "$SESSION")"
 
@@ -126,7 +101,7 @@ if [ -n "$(jq -r '.access_token // empty' "$SESSION" 2>/dev/null)" ]; then
   echo "✓ Sesión iniciada como $(jq -r '.email' "$SESSION")"
 else
   rm -f "$SESSION"
-  echo "✗ No se pudo verificar. Revisa el código/enlace o pide uno nuevo (Opción A o B)."
+  echo "✗ No se pudo verificar. Revisa el código/enlace o genera uno nuevo en /app/cli."
 fi
 unset INPUT HASH
 ```
@@ -316,6 +291,5 @@ PostgREST también escribe. **Confirma con el usuario antes de ejecutar** cualqu
 | `column X does not exist` | Mira el `hint`; usa `select=*&limit=1` para ver columnas reales. |
 | `404` en una tabla | No existe o no está expuesta en `public`. Verifica el nombre. |
 | Respuesta vacía `[]` | RLS: no tienes filas para ese recurso (esperado si no es tuyo). |
-| `Código enviado` pero no llega | Revisa spam; el remitente es Fraccional. Reintenta la *Opción B*. |
-| `Signups not allowed for otp` | El email no está registrado en Fraccional, o el OTP por email está desactivado. Verifica el correo o usa la *Opción A* (`/app/cli`). |
+| `✗ No se pudo verificar` | El código de `/app/cli` expira y es de un solo uso. Genera uno nuevo en la página y repite el *Paso final* con el mismo email que muestra la página. |
 | `jq: command not found` | `brew install jq`. |
